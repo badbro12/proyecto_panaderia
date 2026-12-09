@@ -1,0 +1,15 @@
+# Entorno virtual (no subir a GitHub ni al ZIP de entrega)
+env/
+venv/
+.venv/
+
+# Archivos compilados de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Variables de entorno locales y editor
+.env
+.vscode/
+.idea/
+*.log
