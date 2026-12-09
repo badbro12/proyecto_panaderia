@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panadería Artesanal — Control de Producción</title>
+  <!-- Tipografía moderna -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Bootstrap 5 y Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <!-- Respaldo crítico inline para que nunca exista texto blanco sobre fondo blanco -->
+  <style>
+    body { background-color: #f5efe6; color: #231814; }
+    .navbar-panaderia { background-color: #26140d !important; border-bottom: 3px solid #d97706; }
+    .hero-panaderia { background-color: #2e1810 !important; color: #ffffff !important; border-radius: 18px; padding: 1.6rem; }
+    .modal-header.header-espresso { background-color: #26140d !important; color: #ffffff !important; }
+    .btn-dorado { background-color: #d97706 !important; color: #ffffff !important; border: none; }
+    .badge.badge-finalizado { background-color: #dcfce7 !important; color: #14532d !important; }
+    .badge.badge-en_proceso { background-color: #fef3c7 !important; color: #78350f !important; }
+    .badge.badge-cancelado { background-color: #fee2e2 !important; color: #7f1d1d !important; }
+    .vista-seccion { display: none; }
+    .vista-seccion.activa { display: block; }
+  </style>
+  <!-- Hoja de estilos principal -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}?v=4" />
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+  <!-- BARRA DE NAVEGACIÓN -->
+  <nav class="navbar navbar-expand-lg navbar-dark navbar-panaderia sticky-top">
+    <div class="container-fluid px-3 px-lg-4">
+      <a class="navbar-brand d-flex align-items-center gap-2" href="#" data-seccion="dashboard">
+        <span class="brand-badge"><i class="bi bi-shop-window"></i></span>
+        <span>
+          Panadería Artesanal
+          <span class="brand-sub">Control de Producción</span>
+        </span>
+      </a>
+
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#menuPrincipal">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
+      <div class="collapse navbar-collapse" id="menuPrincipal">
+        <ul class="navbar-nav nav-pills-pan mx-auto gap-1 my-2 my-lg-0">
+          <li class="nav-item">
+            <a class="nav-link active" href="#" data-seccion="dashboard"><i class="bi bi-speedometer2 me-1"></i>Inicio</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" data-seccion="productos"><i class="bi bi-basket2 me-1"></i>Productos</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" data-seccion="ingredientes"><i class="bi bi-box-seam me-1"></i>Ingredientes</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" data-seccion="recetas"><i class="bi bi-journal-bookmark me-1"></i>Recetas</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" data-seccion="produccion"><i class="bi bi-fire me-1"></i>Producción</a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" href="#" data-seccion="reportes"><i class="bi bi-bar-chart-line me-1"></i>Reportes</a>
+          </li>
+        </ul>
+
+        <!-- Zona de autenticación JWT -->
+        <div id="zonaInvitado" class="d-flex align-items-center">
+          <button class="btn btn-dorado btn-sm px-3" data-bs-toggle="modal" data-bs-target="#modalAuth">
+            <i class="bi bi-shield-lock me-1"></i>Iniciar Sesión (JWT)
+          </button>
+        </div>
+
+        <div id="zonaUsuario" class="d-none d-flex align-items-center gap-2 text-white user-pill">
+          <span class="small">
+            <i class="bi bi-person-circle me-1 text-warning"></i>
+            <strong id="lblNombreUsuario"></strong>
+            <span id="lblRolUsuario" class="badge bg-warning text-dark ms-1"></span>
+          </span>
+          <button class="btn btn-outline-light btn-sm rounded-circle" title="Ver token JWT activo" onclick="abrirModalToken()">
+            <i class="bi bi-key"></i>
+          </button>
+          <button class="btn btn-danger btn-sm rounded-circle" title="Cerrar sesión" onclick="cerrarSesion()">
+            <i class="bi bi-box-arrow-right"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="container py-4 flex-grow-1">
+
+    <!-- Banner de diagnóstico si MySQL no está encendido -->
+    <div id="bannerErrorBD" class="banner-error-bd p-3 mb-4 d-none d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <div class="fw-bold"><i class="bi bi-database-x me-2"></i>No hay conexión con la base de datos MySQL</div>
+        <div id="textoErrorBD" class="small mt-1"></div>
+        <div class="small mt-1">
+          Pasos rápidos: 1) Abre <strong>XAMPP Control Panel</strong> → presiona <strong>Start</strong> en <strong>MySQL</strong> → 2) Presiona <strong>Reintentar conexión</strong>.
+        </div>
+      </div>
+      <button class="btn btn-danger btn-sm px-3 fw-semibold" onclick="verificarEstadoYCargar()">
+        <i class="bi bi-arrow-clockwise me-1"></i>Reintentar conexión
+      </button>
+    </div>
+
+    <!-- Aviso de modo consulta cuando no hay sesión JWT -->
+    <div id="bannerInvitado" class="banner-invitado p-3 mb-4 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="small">
+        <i class="bi bi-shield-exclamation me-2 fs-6"></i>
+        <strong>Modo consulta:</strong> Puedes ver inventarios y reportes libremente. Para crear, editar o eliminar registros inicia sesión con <strong>JWT</strong>.
+        <span class="d-inline-block ms-1">(Demo: <code>admin / admin123</code> o <code>panadero / panadero123</code>)</span>
+      </div>
+      <button class="btn btn-sm btn-dark rounded-pill px-3 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalAuth">
+        <i class="bi bi-box-arrow-in-right me-1"></i>Iniciar Sesión
+      </button>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SECCIÓN 1: DASHBOARD                                                -->
+    <!-- =================================================================== -->
+    <section id="sec-dashboard" class="vista-seccion activa">
+      <div class="hero-panaderia mb-4 d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <div>
+          <div class="mb-2">
+            <span id="badgeEstadoBD" class="estado-bd-pill">
+              <span class="punto-estado"></span> Verificando conexión MySQL...
+            </span>
+          </div>
+          <h2 class="fw-bold mb-1">Panel de Control de Producción</h2>
+          <p class="hero-subtitulo mb-0">Administra recetas, materia prima, lotes diarios y reportes en tiempo real.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-dorado px-4 py-2" onclick="abrirModalLote()">
+            <i class="bi bi-fire me-1"></i>Registrar Nuevo Lote
+          </button>
+          <button class="btn btn-hero-sec px-3 py-2" data-seccion="reportes">
+            <i class="bi bi-bar-chart-line me-1"></i>Ver Reportes
+          </button>
+        </div>
+      </div>
+
+      <!-- Tarjetas KPI -->
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-lg">
+          <div class="kpi-card d-flex align-items-center gap-3" style="--kpi-color:#d97706;">
+            <div class="kpi-icon bg-warning-subtle text-warning-emphasis"><i class="bi bi-basket2-fill"></i></div>
+            <div>
+              <div class="kpi-label">Productos</div>
+              <div id="kpiProductos" class="kpi-valor">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg">
+          <div class="kpi-card d-flex align-items-center gap-3" style="--kpi-color:#16a34a;">
+            <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-check2-square"></i></div>
+            <div>
+              <div class="kpi-label">Stock Terminado</div>
+              <div id="kpiStockTerminado" class="kpi-valor">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-4 col-lg">
+          <div class="kpi-card d-flex align-items-center gap-3" style="--kpi-color:#2563eb;">
+            <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-layers-fill"></i></div>
+            <div>
+              <div class="kpi-label">Lotes Activos</div>
+              <div id="kpiLotes" class="kpi-valor">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-6 col-lg">
+          <div class="kpi-card d-flex align-items-center gap-3" style="--kpi-color:#0891b2;">
+            <div class="kpi-icon bg-info-subtle text-info-emphasis"><i class="bi bi-fire"></i></div>
+            <div>
+              <div class="kpi-label">Elaboradas</div>
+              <div id="kpiUnidades" class="kpi-valor">0</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-6 col-lg">
+          <div class="kpi-card d-flex align-items-center gap-3" style="--kpi-color:#dc2626;">
+            <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-exclamation-triangle-fill"></i></div>
+            <div>
+              <div class="kpi-label">Stock Bajo</div>
+              <div id="kpiStockBajo" class="kpi-valor">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-lg-7">
+          <div class="card card-pan h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+              <span><i class="bi bi-clock-history me-2 text-warning-emphasis"></i>Últimos Lotes de Producción</span>
+              <a href="#" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-semibold" data-seccion="produccion">Ver historial</a>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-pan table-hover mb-0">
+                <thead>
+                  <tr><th>ID</th><th>Producto</th><th>Cantidad</th><th>Fecha</th><th>Estado</th></tr>
+                </thead>
+                <tbody id="tablaUltimosLotes"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-5">
+          <div class="card card-pan h-100">
+            <div class="card-header">
+              <i class="bi bi-exclamation-circle-fill me-2 text-danger"></i>Alertas de Ingredientes (&le; 5000 g)
+            </div>
+            <div class="table-responsive">
+              <table class="table table-pan table-hover mb-0">
+                <thead>
+                  <tr><th>Ingrediente</th><th>Stock</th><th class="text-end">Acción</th></tr>
+                </thead>
+                <tbody id="tablaAlertasStock"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SECCIÓN 2: PRODUCTOS                                                -->
+    <!-- =================================================================== -->
+    <section id="sec-productos" class="vista-seccion">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex align-items-center gap-3">
+          <span class="sec-header-icon"><i class="bi bi-basket2-fill"></i></span>
+          <div>
+            <h3 class="fw-bold mb-0">Catálogo de Productos</h3>
+            <p class="text-muted mb-0 small">Registra panes, masitas y controla el stock terminado disponible.</p>
+          </div>
+        </div>
+        <button class="btn btn-dorado" onclick="abrirModalProducto()">
+          <i class="bi bi-plus-lg me-1"></i>Nuevo Producto
+        </button>
+      </div>
+
+      <div class="card card-pan mb-3">
+        <div class="card-body py-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold mb-1">Buscar producto</label>
+              <div class="input-group">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                <input id="filtroBuscarProducto" type="text" class="form-control" placeholder="Ej: Marraqueta, Empanada..." oninput="cargarProductosDebounced()" />
+              </div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1">Categoría</label>
+              <select id="filtroCategoriaProducto" class="form-select" onchange="cargarProductos()">
+                <option value="">Todas las categorías</option>
+                <option value="Panes">Panes</option>
+                <option value="Masitas">Masitas</option>
+                <option value="Repostería">Repostería</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <button class="btn btn-outline-dark w-100" onclick="document.getElementById('filtroBuscarProducto').value='';document.getElementById('filtroCategoriaProducto').value='';cargarProductos();">
+                <i class="bi bi-eraser me-1"></i>Limpiar filtros
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pan">
+        <div class="table-responsive">
+          <table class="table table-pan table-hover mb-0">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Stock Terminado</th>
+                <th>Receta</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tablaProductos"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SECCIÓN 3: INGREDIENTES                                             -->
+    <!-- =================================================================== -->
+    <section id="sec-ingredientes" class="vista-seccion">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex align-items-center gap-3">
+          <span class="sec-header-icon"><i class="bi bi-box-seam-fill"></i></span>
+          <div>
+            <h3 class="fw-bold mb-0">Inventario de Ingredientes</h3>
+            <p class="text-muted mb-0 small">Control de materia prima y reposición rápida de almacén.</p>
+          </div>
+        </div>
+        <button class="btn btn-dorado" onclick="abrirModalIngrediente()">
+          <i class="bi bi-plus-lg me-1"></i>Nuevo Ingrediente
+        </button>
+      </div>
+
+      <div class="card card-pan mb-3">
+        <div class="card-body py-3">
+          <div class="row g-2">
+            <div class="col-md-6">
+              <div class="input-group">
+                <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                <input id="filtroBuscarIngrediente" type="text" class="form-control" placeholder="Buscar ingrediente por nombre (Ej: Harina, Queso...)" oninput="cargarIngredientesDebounced()" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pan">
+        <div class="table-responsive">
+          <table class="table table-pan table-hover mb-0">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Ingrediente</th>
+                <th>Unidad</th>
+                <th>Stock Actual</th>
+                <th>Estado</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tablaIngredientes"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SECCIÓN 4: RECETAS                                                  -->
+    <!-- =================================================================== -->
+    <section id="sec-recetas" class="vista-seccion">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex align-items-center gap-3">
+          <span class="sec-header-icon"><i class="bi bi-journal-bookmark-fill"></i></span>
+          <div>
+            <h3 class="fw-bold mb-0">Recetas por Producto</h3>
+            <p class="text-muted mb-0 small">Define cuántos gramos o unidades de cada ingrediente requiere 1 unidad de producto.</p>
+          </div>
+        </div>
+        <button class="btn btn-dorado" onclick="abrirModalReceta()">
+          <i class="bi bi-plus-lg me-1"></i>Asignar Ingrediente a Receta
+        </button>
+      </div>
+
+      <div class="card card-pan mb-3">
+        <div class="card-body py-3">
+          <div class="row g-2 align-items-center">
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold mb-1">Filtrar receta por producto</label>
+              <select id="filtroRecetaProducto" class="form-select" onchange="cargarRecetas()"></select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pan">
+        <div class="table-responsive">
+          <table class="table table-pan table-hover mb-0">
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Categoría</th>
+                <th>Ingrediente</th>
+                <th>Cantidad por Unidad</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tablaRecetas"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SECCIÓN 5: PRODUCCIÓN                                               -->
+    <!-- =================================================================== -->
+    <section id="sec-produccion" class="vista-seccion">
+      <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="d-flex align-items-center gap-3">
+          <span class="sec-header-icon"><i class="bi bi-fire"></i></span>
+          <div>
+            <h3 class="fw-bold mb-0">Control de Lotes de Producción</h3>
+            <p class="text-muted mb-0 small">Registra lotes diarios con descuento automático de ingredientes y consulta el historial.</p>
+          </div>
+        </div>
+        <button class="btn btn-dorado" onclick="abrirModalLote()">
+          <i class="bi bi-fire me-1"></i>Nuevo Lote de Producción
+        </button>
+      </div>
+
+      <div class="card card-pan mb-3">
+        <div class="card-body py-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label small fw-semibold mb-1">Producto</label>
+              <select id="filtroLoteProducto" class="form-select" onchange="cargarLotes()"></select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold mb-1">Estado</label>
+              <select id="filtroLoteEstado" class="form-select" onchange="cargarLotes()">
+                <option value="">Todos</option>
+                <option value="finalizado">Finalizado</option>
+                <option value="en_proceso">En proceso</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold mb-1">Desde</label>
+              <input id="filtroLoteInicio" type="date" class="form-control" onchange="cargarLotes()" />
+            </div>
+            <div class="col-md-2">
+              <label class="form-label small fw-semibold mb-1">Hasta</label>
+              <input id="filtroLoteFin" type="date" class="form-control" onchange="cargarLotes()" />
+            </div>
+            <div class="col-md-3">
+              <button class="btn btn-outline-dark w-100" onclick="limpiarFiltrosLotes()">
+                <i class="bi bi-eraser me-1"></i>Limpiar filtros
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card card-pan">
+        <div class="table-responsive">
+          <table class="table table-pan table-hover mb-0">
+            <thead>
+              <tr>
+                <th>Lote</th>
+                <th>Producto</th>
+                <th>Cantidad</th>
+                <th>Fecha y Hora</th>
+                <th>Responsable</th>
+                <th>Estado</th>
+                <th class="text-end">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tablaLotes"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- SECCIÓN 6: REPORTES                                                 -->
+    <!-- =================================================================== -->
+    <section id="sec-reportes" class="vista-seccion">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <span class="sec-header-icon"><i class="bi bi-bar-chart-line-fill"></i></span>
+        <div>
+          <h3 class="fw-bold mb-0">Reportes de Producción y Consumo</h3>
+          <p class="text-muted mb-0 small">Consultas SQL con relaciones entre tablas y funciones de agregación (SUM, COUNT, GROUP BY).</p>
+        </div>
+      </div>
+
+      <div class="card card-pan mb-4">
+        <div class="card-body py-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1">Fecha inicio</label>
+              <input id="filtroRepInicio" type="date" class="form-control" />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1">Fecha fin</label>
+              <input id="filtroRepFin" type="date" class="form-control" />
+            </div>
+            <div class="col-md-2">
+              <button class="btn btn-dorado w-100" onclick="cargarReportes()">
+                <i class="bi bi-funnel me-1"></i>Filtrar
+              </button>
+            </div>
+            <div class="col-md-2">
+              <button class="btn btn-outline-dark w-100" onclick="limpiarFiltrosReportes()">Limpiar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+          <div class="card card-pan h-100">
+            <div class="card-header"><i class="bi bi-bar-chart-fill me-2 text-warning-emphasis"></i>Unidades Elaboradas por Producto</div>
+            <div class="card-body">
+              <canvas id="chartProductos" height="195"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-6">
+          <div class="card card-pan h-100">
+            <div class="card-header"><i class="bi bi-graph-up-arrow me-2 text-warning-emphasis"></i>Consumo Total por Ingrediente</div>
+            <div class="card-body">
+              <canvas id="chartIngredientes" height="195"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-lg-6">
+          <div class="card card-pan">
+            <div class="card-header"><i class="bi bi-table me-2 text-warning-emphasis"></i>Resumen de Productos Elaborados</div>
+            <div class="table-responsive">
+              <table class="table table-pan table-sm mb-0">
+                <thead>
+                  <tr><th>Producto</th><th>Categoría</th><th class="text-center">Lotes</th><th class="text-end">Producido</th><th class="text-end">Stock</th></tr>
+                </thead>
+                <tbody id="tablaRepProductos"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-lg-6">
+          <div class="card card-pan">
+            <div class="card-header"><i class="bi bi-table me-2 text-warning-emphasis"></i>Resumen de Consumo de Ingredientes</div>
+            <div class="table-responsive">
+              <table class="table table-pan table-sm mb-0">
+                <thead>
+                  <tr><th>Ingrediente</th><th class="text-center">Usos</th><th class="text-end">Consumido</th><th class="text-end">Stock</th></tr>
+                </thead>
+                <tbody id="tablaRepIngredientes"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer-pan text-center py-3 mt-auto">
+    <strong>Panadería Artesanal</strong> · Sistema de Control de Producción · Programación Web III (II/2026) — UMSA
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODALES                                                               -->
+  <!-- ===================================================================== -->
+
+  <!-- Modal Login / Registro JWT -->
+  <div class="modal fade" id="modalAuth" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 class="modal-title"><i class="bi bi-shield-lock me-2 text-warning"></i>Autenticación JWT</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <ul class="nav nav-pills nav-fill tabs-auth mb-3">
+            <li class="nav-item">
+              <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabLogin">Iniciar Sesión</button>
+            </li>
+            <li class="nav-item">
+              <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabRegistro">Crear Cuenta</button>
+            </li>
+          </ul>
+          <div class="tab-content">
+            <div class="tab-pane fade show active" id="tabLogin">
+              <form id="formLogin">
+                <div class="mb-3">
+                  <label class="form-label fw-semibold small">Usuario</label>
+                  <input id="loginUsername" type="text" class="form-control" placeholder="admin o panadero" required />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold small">Contraseña</label>
+                  <input id="loginPassword" type="password" class="form-control" placeholder="********" required />
+                </div>
+                <div class="alert alert-warning border small py-2 text-dark">
+                  <strong>Cuentas de prueba:</strong><br />
+                  Admin: <code>admin</code> / <code>admin123</code> (CRUD completo)<br />
+                  Panadero: <code>panadero</code> / <code>panadero123</code> (Sin permisos de borrado)
+                </div>
+                <button type="submit" class="btn btn-dorado w-100 py-2">Ingresar y Obtener Token JWT</button>
+              </form>
+            </div>
+            <div class="tab-pane fade" id="tabRegistro">
+              <form id="formRegistro">
+                <div class="mb-2">
+                  <label class="form-label fw-semibold small">Nombre completo</label>
+                  <input id="regNombre" type="text" class="form-control" required />
+                </div>
+                <div class="mb-2">
+                  <label class="form-label fw-semibold small">Usuario</label>
+                  <input id="regUsername" type="text" class="form-control" required />
+                </div>
+                <div class="mb-2">
+                  <label class="form-label fw-semibold small">Contraseña</label>
+                  <input id="regPassword" type="password" class="form-control" minlength="4" required />
+                </div>
+                <div class="mb-3">
+                  <label class="form-label fw-semibold small">Rol</label>
+                  <select id="regRol" class="form-select">
+                    <option value="panadero">Panadero</option>
+                    <option value="admin">Administrador</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-dark w-100 py-2">Registrar Usuario</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ver Token JWT -->
+  <div class="modal fade" id="modalToken" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 class="modal-title"><i class="bi bi-key me-2 text-warning"></i>Token JWT Activo</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-1">Usuario autenticado:</p>
+          <p id="infoUsuarioToken" class="fw-bold mb-2"></p>
+          <p class="small text-muted mb-1">Header enviado en cada petición: <code>Authorization: Bearer &lt;token&gt;</code></p>
+          <div id="textoTokenJwt" class="token-box mb-3"></div>
+          <button class="btn btn-sm btn-dorado" onclick="copiarTokenJwt()">
+            <i class="bi bi-clipboard me-1"></i>Copiar Token
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Crear/Editar Producto -->
+  <div class="modal fade" id="modalProducto" tabindex="-1">
+    <div class="modal-dialog">
+      <form id="formProducto" class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 id="tituloModalProducto" class="modal-title">Nuevo Producto</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="prodId" />
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Nombre del producto</label>
+            <input id="prodNombre" type="text" class="form-control" placeholder="Ej: Sarnita, Cuñapé..." required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Categoría</label>
+            <input id="prodCategoria" type="text" class="form-control" list="listaCategorias" placeholder="Ej: Panes, Masitas..." required />
+            <datalist id="listaCategorias">
+              <option value="Panes"></option>
+              <option value="Masitas"></option>
+              <option value="Repostería"></option>
+            </datalist>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Stock terminado actual</label>
+            <input id="prodStock" type="number" min="0" value="0" class="form-control" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-dorado">Guardar Producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Detalle Receta de Producto -->
+  <div class="modal fade" id="modalDetalleReceta" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 id="tituloRecetaDetalle" class="modal-title">Receta</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+              <tr><th>Ingrediente</th><th>Por unidad</th><th>Stock actual</th></tr>
+            </thead>
+            <tbody id="tablaRecetaDetalle"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Crear/Editar Ingrediente -->
+  <div class="modal fade" id="modalIngrediente" tabindex="-1">
+    <div class="modal-dialog">
+      <form id="formIngrediente" class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 id="tituloModalIngrediente" class="modal-title">Nuevo Ingrediente</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="ingId" />
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Nombre del ingrediente</label>
+            <input id="ingNombre" type="text" class="form-control" placeholder="Ej: Leche en polvo, Huevos..." required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Unidad de medida</label>
+            <input id="ingUnidad" type="text" class="form-control" placeholder="g, ml, u" value="g" required />
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Stock actual</label>
+            <input id="ingStock" type="number" step="0.01" min="0" value="0" class="form-control" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-dorado">Guardar Ingrediente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Reponer Stock -->
+  <div class="modal fade" id="modalReponer" tabindex="-1">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <form id="formReponer" class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 class="modal-title">Reponer Stock</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="reponerIngId" />
+          <p id="reponerIngNombre" class="fw-bold mb-2"></p>
+          <label class="form-label fw-semibold small">Cantidad a sumar</label>
+          <input id="reponerCantidad" type="number" step="0.01" min="0.01" class="form-control" placeholder="Ej: 5000" required />
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-success w-100 fw-semibold">Confirmar Reposición</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Asignar Receta -->
+  <div class="modal fade" id="modalReceta" tabindex="-1">
+    <div class="modal-dialog">
+      <form id="formReceta" class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 class="modal-title">Asignar Ingrediente a Receta</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Producto</label>
+            <select id="recetaProductoId" class="form-select" required></select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Ingrediente</label>
+            <select id="recetaIngredienteId" class="form-select" required></select>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Cantidad requerida por 1 unidad</label>
+            <input id="recetaCantidad" type="number" step="0.01" min="0.01" class="form-control" placeholder="Ej: 60" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-dorado">Guardar en Receta</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Registrar Lote de Producción -->
+  <div class="modal fade" id="modalLote" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <form id="formLote" class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 class="modal-title"><i class="bi bi-fire text-warning me-2"></i>Registrar Lote de Producción</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label fw-semibold small">Producto a elaborar</label>
+              <select id="loteProductoId" class="form-select" required></select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold small">Cantidad (unidades)</label>
+              <input id="loteCantidad" type="number" min="1" class="form-control" placeholder="Ej: 50" required />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-semibold small">Estado</label>
+              <select id="loteEstado" class="form-select">
+                <option value="finalizado">Finalizado</option>
+                <option value="en_proceso">En proceso</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold small">Responsable</label>
+              <input id="loteResponsable" type="text" class="form-control" placeholder="Ej: Juan Mamani" required />
+            </div>
+            <div class="col-md-6">
+              <label class="form-label fw-semibold small">Fecha y hora (opcional)</label>
+              <input id="loteFecha" type="datetime-local" class="form-control" />
+            </div>
+          </div>
+
+          <div id="previewConsumoLote" class="mt-3 p-3 bg-light border rounded-3"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-dorado">Registrar Lote y Descontar Ingredientes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Ver Consumo de Lote -->
+  <div class="modal fade" id="modalDetalleLote" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 id="tituloDetalleLote" class="modal-title">Consumo del Lote</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <p id="subtituloDetalleLote" class="small text-muted mb-3"></p>
+          <table class="table table-sm table-bordered mb-0">
+            <thead class="table-light">
+              <tr><th>Ingrediente</th><th>Cantidad Usada</th><th>Fecha Registro</th></tr>
+            </thead>
+            <tbody id="tablaDetalleConsumoLote"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Actualizar Estado de Lote -->
+  <div class="modal fade" id="modalEstadoLote" tabindex="-1">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+      <form id="formEstadoLote" class="modal-content">
+        <div class="modal-header header-espresso">
+          <h5 class="modal-title">Actualizar Lote</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="editLoteId" />
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Responsable</label>
+            <input id="editLoteResponsable" type="text" class="form-control" required />
+          </div>
+          <div class="mb-2">
+            <label class="form-label fw-semibold small">Estado</label>
+            <select id="editLoteEstado" class="form-select">
+              <option value="en_proceso">En proceso</option>
+              <option value="finalizado">Finalizado</option>
+              <option value="cancelado">Cancelado</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-dorado w-100">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Contenedor de Toasts -->
+  <div id="contenedorToasts" class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="{{ url_for('static', filename='js/api.js') }}?v=4"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=4"></script>
+</body>
+</html>
